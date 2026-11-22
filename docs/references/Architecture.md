@@ -8,4 +8,4 @@
 - `src/area`, `src/item`, `src/mobile`, `src/player`, and `src/notes` contain domain models, registries, services, and handlers.
 - `src/api` contains gameplay facades shared by handlers and dynamic lambdas.
 - `src/util` contains normalization, lookup, rendering, movement, combat, item, effect, area, and player helper logic.
-- `src/devtools` contains repository-local tools for inspecting collection snapshots.
+- `.codex/skills/collection-query/scripts` and `.codex/skills/collection-modify/scripts` own the collection CLIs. The modify tool reuses the query skill's helpers; these tools are outside the runtime source tree.

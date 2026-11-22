@@ -1,11 +1,13 @@
 ---
 name: collection-modify
-description: Use the repository's devtools collection modify CLI to safely rewrite resources/collections/SOMDB.*.json with validation and dry-run output. Use when Codex needs to edit collection documents, set existing fields, explicitly add new nested object sections or keys, rename existing subsections, or verify collection changes without hand-editing large JSON files.
+description: Use the repository's skill-owned collection modify CLI to safely rewrite resources/collections/SOMDB.*.json with validation and dry-run output. Use when Codex needs to edit collection documents, set existing fields, explicitly add new nested object sections or keys, rename existing subsections, or verify collection changes without hand-editing large JSON files.
 ---
 
 # Collection Modify
 
-Use `python -m src.devtools modify ...` from the repository root for collection JSON edits. The modify CLI is dry-run by default, validates type and key conventions, and only rewrites files when `--write` is explicitly passed.
+The canonical script is maintained under `.codex/skills/`; matching Claude and Grok skill instructions use the same repository-relative command. Keep the sibling `collection-query` skill available: this script loads its collection helpers by file path under the stable module name `som_collection_query`.
+
+Use `python .codex/skills/collection-modify/scripts/collection_modify.py ...` from the repository root for collection JSON edits. The modify CLI is dry-run by default, validates type and key conventions, and only rewrites files when `--write` is explicitly passed.
 
 Before editing, use `$collection-query` to identify the target collection, document key, field path, and current value.
 
@@ -21,41 +23,41 @@ Before editing, use `$collection-query` to identify the target collection, docum
 Set an existing field:
 
 ```powershell
-python -m src.devtools modify set skills axe target IGNORE
-python -m src.devtools modify set skills axe target IGNORE --expect-current IGNORE
+python .codex/skills/collection-modify/scripts/collection_modify.py set skills axe target IGNORE
+python .codex/skills/collection-modify/scripts/collection_modify.py set skills axe target IGNORE --expect-current IGNORE
 ```
 
 Set a non-string value by parsing JSON:
 
 ```powershell
-python -m src.devtools modify set skills axe slot 0 --json-value
-python -m src.devtools modify set commands bash enabled true --json-value
+python .codex/skills/collection-modify/scripts/collection_modify.py set skills axe slot 0 --json-value
+python .codex/skills/collection-modify/scripts/collection_modify.py set commands bash enabled true --json-value
 ```
 
 Create a missing key or missing object path only with explicit section creation:
 
 ```powershell
-python -m src.devtools modify set skills axe payload.toChar.success "Done." --add-section
-python -m src.devtools modify add-section skills axe payload.toRoom
-python -m src.devtools modify add-section skills axe payload.toRoom --value '{"success":"Done."}'
+python .codex/skills/collection-modify/scripts/collection_modify.py set skills axe payload.toChar.success "Done." --add-section
+python .codex/skills/collection-modify/scripts/collection_modify.py add-section skills axe payload.toRoom
+python .codex/skills/collection-modify/scripts/collection_modify.py add-section skills axe payload.toRoom --value '{"success":"Done."}'
 ```
 
 Rename an existing subsection only with explicit rename:
 
 ```powershell
-python -m src.devtools modify rename-section skills axe payload toChar toRoom
+python .codex/skills/collection-modify/scripts/collection_modify.py rename-section skills axe payload toChar toRoom
 ```
 
 Pass `--lookup-field` when the document key should match a field other than the default lookup fields:
 
 ```powershell
-python -m src.devtools modify set commands doSomething enabled false --lookup-field name --json-value
+python .codex/skills/collection-modify/scripts/collection_modify.py set commands doSomething enabled false --lookup-field name --json-value
 ```
 
 Pass `--collections-dir` when running outside the repository root:
 
 ```powershell
-python -m src.devtools modify --collections-dir C:\Users\scott\PycharmProjects\springs-of-mud-server\resources\collections set skills axe target IGNORE
+python .codex/skills/collection-modify/scripts/collection_modify.py --collections-dir C:\Users\scott\PycharmProjects\springs-of-mud-server\resources\collections set skills axe target IGNORE
 ```
 
 ## Safety Rules

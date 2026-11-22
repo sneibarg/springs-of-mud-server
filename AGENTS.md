@@ -30,5 +30,5 @@ Open a reference when the work touches that area.
 
 - Do not replace designer-editable data with hard-coded Python behavior unless the task is explicitly to add engine support.
 - Keep backend source changes compatible with the designer workflow and content service contracts.
-- Do not rewrite unrelated collection documents. Use focused JSON edits and verify with `python -m src.devtools`.
+- Do not rewrite unrelated collection documents. Use the collection-modify skill for focused JSON edits and verify with `python .codex/skills/collection-query/scripts/collection_query.py`.
 - Avoid broad refactors in shared APIs, handlers, and utilities unless tests cover the affected command families and runtime paths.

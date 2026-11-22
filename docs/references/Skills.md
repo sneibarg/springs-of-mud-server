@@ -15,3 +15,10 @@ implementations and investigates parity fixes.
 Matching skill instructions are available in `.codex/skills`, `.claude/skills`
 and `.grok/skills`. AI tools without native skill discovery can read the linked
 Markdown files directly and follow the same workflow. Keep these copies in sync.
+
+The collection-query and collection-modify scripts are maintained only under
+`.codex/skills/<skill>/scripts/`. All three instruction copies invoke these
+canonical repository-relative paths. The modify script loads the query script's
+helpers by file path; changes to shared query helpers require both tooling test
+groups. Gameplay snapshot fixtures use `tests/support/collections.py` and do not
+import skill CLI implementations.
