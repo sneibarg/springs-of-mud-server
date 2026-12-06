@@ -19,6 +19,7 @@ from combat.CombatHandler import FightHandler
 from player.Character import Character
 from mobile.Mobile import Mobile
 from server.handlers.ConnectionHandler import ConnectionHandler
+from server.connection.TelnetConnection import TelnetConnection
 from server.protocol.Message import Message, MessageType
 from server.session.SessionState import SessionState, SessionStatus
 
@@ -27,7 +28,7 @@ class TestInputWait(unittest.IsolatedAsyncioTestCase):
     def setup_session(self, wait=0):
         character = NS(id="player", status_flags=NS(pulse_wait=wait, pulse_daze=3))
         session = SessionState("session", status=SessionStatus.PLAYING, character=character)
-        sessions = NS(get_playing_sessions=lambda: [session], is_session_idle=lambda _: False)
+        sessions = NS(get_playing_sessions=lambda: [session], is_session_idle=lambda _: False, max_idle_time=30)
         update = UpdateHandler.__new__(UpdateHandler)
         update.session_handler = sessions
         update.entity_update_handler = NS(room_registry=NS(all_rooms=lambda: []))
@@ -35,6 +36,51 @@ class TestInputWait(unittest.IsolatedAsyncioTestCase):
         handler.session_handler = sessions
         handler.logger = Mock()
         return character, session, update, handler
+
+    async def test_raw_crlf_refreshes_prompt_and_activity_without_waiting_or_running_a_command(self):
+        character, session, _, handler = self.setup_session(wait=99)
+        reader = asyncio.StreamReader()
+        reader.feed_data(b'\r\n')
+        reader.feed_eof()
+        connection = TelnetConnection(reader, Mock(is_closing=Mock(return_value=False)))
+        area, room = object(), object()
+        handler._get_area_and_room = lambda _: (area, room)
+        handler.command_handler = NS(handle_command=AsyncMock())
+        handler.message_bus = NS(send_prompt=AsyncMock())
+        handler._wait_for_action_ready = AsyncMock(return_value=False)
+        session.update_activity = Mock()
+
+        await asyncio.wait_for(handler._game_loop(connection, session, None, character), 1)
+
+        handler.message_bus.send_prompt.assert_awaited_once_with(character, area, room)
+        session.update_activity.assert_called_once()
+        handler._wait_for_action_ready.assert_not_awaited()
+        handler.command_handler.handle_command.assert_not_awaited()
+        self.assertEqual(99, character.status_flags.pulse_wait)
+
+    async def test_blank_input_still_continues_paging_before_refreshing_prompt(self):
+        character, session, _, handler = self.setup_session(wait=99)
+        session.metadata.update(paging_active=True, paging_queue=['Last page.'])
+        connection = Mock(is_closed=Mock(return_value=False))
+        handler._wait_for_message = AsyncMock(side_effect=[Message(MessageType.GAME, {'text': ''}), None])
+        handler._get_area_and_room = lambda _: (None, None)
+        handler.message_bus = NS(send_prompt=AsyncMock(), send_to_character=AsyncMock(), text_to_message=lambda text: text)
+        handler.command_handler = NS(handle_command=AsyncMock())
+        events = []
+
+        async def page(recipient, text):
+            events.append('page')
+            self.assertEqual('Last page.', text)
+
+        async def prompt(*args):
+            events.append('prompt')
+
+        handler.message_bus.send_to_character.side_effect = page
+        handler.message_bus.send_prompt.side_effect = prompt
+        await asyncio.wait_for(handler._game_loop(connection, session, None, character), 1)
+        self.assertEqual(['page', 'prompt'], events)
+        handler.message_bus.send_prompt.assert_awaited_once()
+        handler.command_handler.handle_command.assert_not_awaited()
 
     async def test_typed_commands_stay_ordered_until_world_pulses_release_wait(self):
         character, session, update, handler = self.setup_session()

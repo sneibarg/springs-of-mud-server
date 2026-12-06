@@ -102,7 +102,7 @@ class PlayerHandler:
                     text = payload["to_room"]
                 else:
                     text = "Someone has left the game.\r\n"
-                notices.append((viewer.id, text))
+                notices.append((viewer, text))
 
         session = self.message_bus.session_handler.get_session_by_character(character.id)
         previous_status = session.status if session is not None else None
@@ -133,8 +133,7 @@ class PlayerHandler:
             if context.conn is not None and context.conn.is_closed():
                 return
             await self.message_bus.send_to_character(character.id, self.message_bus.text_to_message(payload["to_char"]))
-            for viewer_id, text in notices:
-                await self.message_bus.send_to_character(viewer_id, self.message_bus.text_to_message(text))
+            await self.message_bus.send_notifications(notices, self.registry_service)
             await context.disconnect()
         finally:
             if not saved:
@@ -160,6 +159,10 @@ class PlayerHandler:
             self.message_bus.text_to_message(self.info_commands.do_help(argument)), paginate=True
         )
         context.finish()
+
+    async def do_scan(self, character: Character, context: Context):
+        payload = self.info_commands.do_scan(character, context)
+        await self._handle_standard_command_payload(character, context, payload)
 
     async def do_look(self, character: Character, context: Context):
         self._classify_look(character, context)

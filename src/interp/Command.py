@@ -29,6 +29,7 @@ class Command:
     payload: GamePayload = field(default_factory=GamePayload)
     guards: list[dict[str, Any]] = field(default_factory=list)
     show: bool = True
+    rules: dict[str, Any] = field(default_factory=dict)
 
     def __hash__(self):
         return hash(self.id)

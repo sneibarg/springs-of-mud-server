@@ -21,6 +21,47 @@ class TestMessageBusBroadcast(unittest.TestCase):
         self.session_handler = SessionHandler()
         self.message_bus = MessageBus(self.connection_manager, self.session_handler)
 
+    def test_notifications_send_all_messages_before_one_prompt_per_recipient(self):
+        async def run_test():
+            first = SimpleNamespace(id='first', room_id='first-room')
+            second = SimpleNamespace(id='second', room_id='second-room')
+            rooms = {name: SimpleNamespace(area_id=name + '-area') for name in ('first-room', 'second-room')}
+            areas = {room.area_id: object() for room in rooms.values()}
+            registries = SimpleNamespace(
+                room_registry=SimpleNamespace(get_or_none=lambda **kw: rooms.get(kw['id'])),
+                area_registry=SimpleNamespace(get_or_none=lambda **kw: areas.get(kw['id'])))
+            events = []
+
+            async def send(recipient, message):
+                events.append((recipient, message.data['text']))
+                return True
+
+            async def prompt(character, area, room):
+                self.assertIs(room, rooms[character.room_id])
+                self.assertIs(area, areas[room.area_id])
+                events.append((character.id, 'prompt'))
+
+            self.message_bus.send_to_character = AsyncMock(side_effect=send)
+            self.message_bus.send_prompt = AsyncMock(side_effect=prompt)
+            await self.message_bus.send_notifications(
+                [(first, 'Room notice'), (second, 'Entry notice'), (first, 'Wiznet notice')], registries)
+            self.assertEqual([('first', 'Room notice'), ('second', 'Entry notice'),
+                              ('first', 'Wiznet notice'), ('first', 'prompt'), ('second', 'prompt')], events)
+
+        asyncio.run(run_test())
+
+    def test_empty_or_undelivered_notifications_do_not_prompt(self):
+        async def run_test():
+            self.message_bus.send_to_character = AsyncMock(return_value=False)
+            self.message_bus.send_prompt = AsyncMock()
+            registries = Mock()
+            await self.message_bus.send_notifications([], registries)
+            await self.message_bus.send_notifications([(SimpleNamespace(id='offline'), 'Notice')], registries)
+            self.message_bus.send_prompt.assert_not_awaited()
+            registries.room_registry.get_or_none.assert_not_called()
+
+        asyncio.run(run_test())
+
     def test_broadcast_only_targets_playing_sessions(self):
         async def run_test():
             connected = self.session_handler.create_session("connected-session")

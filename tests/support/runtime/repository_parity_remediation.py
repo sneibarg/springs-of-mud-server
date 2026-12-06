@@ -89,6 +89,7 @@ class RuntimeParityFixture(MovementFixture, Fixture):
 
     def ticker(self, mobile):
         self.room.add_mobile_to_room(mobile)
+        self.registries.area_registry = NS(get_or_none=lambda **kw: None)
         self.registries.character_registry = NS(all_characters=lambda: [mobile, self.actor, self.bob, self.cara], unregister=Mock())
         fight = NS(stop_fighting=Mock(), effect_handler=self.effects)
         effects = NS(tick_effects=AsyncMock(), tick_status_effects=AsyncMock())

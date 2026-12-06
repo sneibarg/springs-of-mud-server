@@ -30,6 +30,7 @@ class EntityUpdateHandler:
                  fight_handler: FightHandler, effect_update_handler: EffectUpdateHandler, message_bus: MessageBus,
                  wiz_handler: WizHandler):
         self.room_registry = registry_service.room_registry
+        self.area_registry = registry_service.area_registry
         self.fight_handler = fight_handler
         self.effect_update_handler = effect_update_handler
         self.message_bus = message_bus
@@ -98,8 +99,13 @@ class EntityUpdateHandler:
                     await self.message_bus.send_to_character(entity.id, self.message_bus.text_to_message(messages))
         if isinstance(entity, Character):
             await self.emit_character_tick(entity, room, entity.tick_light_source(room))
-            for message in entity.tick_conditions():
+            condition_messages = entity.tick_conditions()
+            for message in condition_messages:
                 await self.message_bus.send_to_character(entity.id, self.message_bus.text_to_message(message))
+            if condition_messages and room is not None:
+                area = self.area_registry.get_or_none(id=room.area_id)
+                if area is not None:
+                    await self.message_bus.send_prompt(entity, area, room)
         await self.effect_update_handler.tick_effects(entity)
         await self.effect_update_handler.tick_status_effects(entity, room)
 

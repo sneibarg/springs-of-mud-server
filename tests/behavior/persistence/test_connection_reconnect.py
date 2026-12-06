@@ -11,6 +11,7 @@ from server.connection.TelnetConnection import TelnetConnection
 from server.session.SessionHandler import SessionHandler
 from server.session.SessionState import SessionStatus
 from server.protocol.Message import Message, MessageType
+from server.messaging.MessageBus import MessageBus
 from game.EntityUpdateHandler import EntityUpdateHandler
 from server.session.AuthenticationService import AuthenticationService
 
@@ -19,7 +20,8 @@ class ReconnectTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.character = Character.from_json(build_character_data())
         self.viewer = Character.from_json(build_character_data('viewer'))
-        self.room = SimpleNamespace(characters={self.character.id: self.character, 'viewer': self.viewer},
+        self.room = SimpleNamespace(area_id=self.character.area_id,
+                                    characters={self.character.id: self.character, 'viewer': self.viewer},
                                     players_in_room=lambda: [self.character, self.viewer], mobiles={})
         self.account = SimpleNamespace(banned=False, current_characters=[self.character], first_name='Test', last_name='Account')
         self.playing = {self.character.id: self.character}
@@ -32,6 +34,7 @@ class ReconnectTests(unittest.IsolatedAsyncioTestCase):
         self.manager = ConnectionManager()
         self.sessions = SessionHandler()
         self.bus = Mock(send_to_character=AsyncMock(), send_prompt=AsyncMock(), text_to_message=lambda text: text)
+        self.bus.send_notifications = MessageBus.send_notifications.__get__(self.bus)
         self.wiz = Mock(wiznet_targets=Mock(return_value=[]))
         self.handler = ConnectionHandler(self.manager, self.sessions, self.bus, self.registries,
                                          Mock(), Mock(), Mock(), Mock(), self.wiz)
@@ -197,7 +200,7 @@ class ReconnectTests(unittest.IsolatedAsyncioTestCase):
         service.character_registry.get.assert_not_called()
 
     async def test_wiznet_link_messages(self):
-        self.wiz.wiznet_targets.return_value = [SimpleNamespace(id='immortal')]
+        self.wiz.wiznet_targets.return_value = [SimpleNamespace(id='immortal', room_id=self.character.room_id)]
         self.wiz.decorate_wiznet_text.side_effect = lambda recipient, text: text
         await self.handler._announce_link(self.character, 'lost')
         await self.handler._announce_link(self.character, 'reconnect')
@@ -205,6 +208,38 @@ class ReconnectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages, [('immortal', 'Net death has claimed Tester.\r\n'),
                                     ('immortal', 'Tester groks the fullness of his link.\r\n')])
         self.wiz.wiznet_targets.assert_called_with(self.character, flag_name='WIZ_LINKS')
+
+    async def test_entry_announcement_is_followed_by_prompt_for_each_observer(self):
+        events = []
+        async def send(recipient, text):
+            events.append((recipient, text))
+            return True
+        async def prompt(character, area, room):
+            events.append((character.id, 'prompt'))
+        self.bus.send_to_character.side_effect = send
+        self.bus.send_prompt.side_effect = prompt
+        await self.handler._announce_entry(self.character, self.room, [self.character, self.viewer])
+        self.assertEqual([('viewer', 'Tester has entered the game.\r\n'), ('viewer', 'prompt')], events)
+
+    async def test_room_and_wiznet_link_notices_share_one_trailing_prompt(self):
+        self.wiz.wiznet_targets.return_value = [self.viewer]
+        self.wiz.decorate_wiznet_text.side_effect = lambda recipient, text: text
+        events = []
+        async def send(recipient, text):
+            events.append(text)
+            return True
+        async def prompt(*args):
+            events.append('prompt')
+        self.bus.send_to_character.side_effect = send
+        self.bus.send_prompt.side_effect = prompt
+        for key, messages in (
+                ('lost', ['Tester has lost his link.\r\n', 'Net death has claimed Tester.\r\n']),
+                ('reconnect', ['Tester has reconnected.\r\n', 'Tester groks the fullness of his link.\r\n'])):
+            events.clear()
+            self.bus.send_prompt.reset_mock()
+            await self.handler._announce_link(self.character, key)
+            self.assertEqual(messages + ['prompt'], events)
+            self.bus.send_prompt.assert_awaited_once()
 
     async def test_hidden_character_and_sleeping_observers(self):
         with patch('server.handlers.ConnectionHandler.CharacterApi.can_see', return_value=False):

@@ -15,6 +15,7 @@ from util.GenericUtil import GenericUtil
 from game.WeatherHandler import WeatherHandler
 from api.InterpApi import InterpApi
 from util.InfoUtil import InfoUtil
+from util.ScanUtil import ScanUtil
 from util.DisplayUtil import DisplayUtil, RecipientText
 from interp.Context import Context
 from interp.HelpEntry import HelpEntry
@@ -198,6 +199,13 @@ class Info:
 
         context.finish()
         return None
+
+    def do_scan(self, character: Character, context: Context) -> dict:
+        room = context.room or self.room_registry.get_or_none(id=character.room_id)
+        payloads, _ = ScanUtil.scan(character, room, context.argument, self.room_registry,
+                                   context.command.rules, context.command.render_message)
+        context.finish()
+        return {"payloads": payloads}
 
     def do_scroll(self, character: Character, context: Context) -> str:
         arg, _ = InterpUtil.one_argument(self._argument_text(context))

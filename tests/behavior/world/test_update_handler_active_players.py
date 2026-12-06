@@ -23,6 +23,35 @@ from tests.support.runtime.world_updates import (
 
 
 class TestUpdateHandlerActivePlayers(UpdateHandlerActivePlayersFixture, unittest.TestCase):
+    def test_condition_notices_are_followed_by_one_prompt_after_all_messages(self):
+        async def run_test():
+            for hunger, thirst, expected in (
+                    (1, 10, ['You are hungry.\r\n']),
+                    (10, 1, ['You are thirsty.\r\n']),
+                    (1, 1, ['You are thirsty.\r\n', 'You are hungry.\r\n']),
+                    (10, 10, [])):
+                with self.subTest(hunger=hunger, thirst=thirst):
+                    active = Character.from_json(build_character_data('active_char'))
+                    active.status_flags.hunger = hunger
+                    active.status_flags.thirst = thirst
+                    active.status_flags.drunk = 0
+                    handler, registries, bus = self._handler([active])
+                    room = registries.room_registry.get_or_none.return_value
+                    area = registries.area_registry.get_or_none.return_value
+                    events = []
+                    bus.send_to_character.side_effect = lambda recipient, text: events.append(text)
+                    bus.send_prompt.side_effect = lambda *args: events.append('prompt')
+
+                    await handler.char_update()
+
+                    self.assertEqual(expected + (['prompt'] if expected else []), events)
+                    if expected:
+                        bus.send_prompt.assert_awaited_once_with(active, area, room)
+                    else:
+                        bus.send_prompt.assert_not_awaited()
+
+        asyncio.run(run_test())
+
     def test_update_handlers_resolve_shared_dependencies_through_injector(self):
         from injector import Injector, singleton
 

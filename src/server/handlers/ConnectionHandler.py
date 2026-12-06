@@ -130,14 +130,7 @@ class ConnectionHandler:
                     for attacker, payload in self.fight_handler.aggressive_entry_rounds(character, room):
                         await self.fight_handler.emit_round_payload(attacker, payload)
                     await self.message_bus.send_prompt(character, area, room)
-                    for viewer in occupants:
-                        if viewer.id == character.id:
-                            continue
-                        if CharacterApi.can_see(viewer, character, room):
-                            text = f"{character.name} has entered the game.\r\n"
-                        else:
-                            text = "Someone has entered the game.\r\n"
-                        await self.message_bus.send_to_character(viewer.id, self.message_bus.text_to_message(text))
+                    await self._announce_entry(character, room, occupants)
 
             await self._game_loop(connection, session, player, character)
         except Exception as e:
@@ -313,7 +306,17 @@ class ConnectionHandler:
         else:
             self.registry_service.character_registry.remove_playing(character)
 
+    async def _announce_entry(self, character, room, occupants):
+        notices = []
+        for viewer in occupants:
+            if viewer.id == character.id:
+                continue
+            name = character.name if CharacterApi.can_see(viewer, character, room) else "Someone"
+            notices.append((viewer, f"{name} has entered the game.\r\n"))
+        await self.message_bus.send_notifications(notices, self.registry_service)
+
     async def _announce_link(self, character, key: str):
+        notices = []
         _, room = self._get_area_and_room(character)
         if room is not None:
             positions = CharacterApi.get_enum("positions")
@@ -322,11 +325,12 @@ class ConnectionHandler:
                     continue
                 name = character.name if CharacterApi.can_see(viewer, character, room) else "Someone"
                 text = self.LINK_MESSAGES.render("to_room", key, name=name, possessive=character.his_her())
-                await self.message_bus.send_to_character(viewer.id, self.message_bus.text_to_message(text))
+                notices.append((viewer, text))
         text = self.LINK_MESSAGES.render("to_wiznet", key, name=character.name, possessive=character.his_her())
         for recipient in self.wiz_handler.wiznet_targets(character, flag_name="WIZ_LINKS"):
             message = self.wiz_handler.decorate_wiznet_text(recipient, text)
-            await self.message_bus.send_to_character(recipient.id, self.message_bus.text_to_message(message))
+            notices.append((recipient, message))
+        await self.message_bus.send_notifications(notices, self.registry_service)
 
     @staticmethod
     async def _send_welcome(connection: TelnetConnection) -> None:
@@ -373,7 +377,8 @@ class ConnectionHandler:
                 session.update_activity()
                 if session.metadata.get('shutdown_pending') or session.metadata.get('quitting'):
                     continue
-                if message.type == MessageType.GAME and not await self._wait_for_action_ready(connection, session):
+                if (message.type == MessageType.GAME and message.get('text', '').strip()
+                        and not await self._wait_for_action_ready(connection, session)):
                     break
                 if session.metadata.get('shutdown_pending') or session.metadata.get('quitting'):
                     continue
@@ -388,6 +393,11 @@ class ConnectionHandler:
                     continue
 
                 if message.type == MessageType.GAME:
+                    # Enter refreshes the prompt and activity timer without
+                    # entering command execution or waiting for gameplay lag.
+                    if not message.get('text', '').strip():
+                        await self.message_bus.send_prompt(character, area, room)
+                        continue
                     character = session.character or character
                     command_text = message.get('text', '')
                     command_idle = session.metadata.setdefault('command_idle', asyncio.Event())

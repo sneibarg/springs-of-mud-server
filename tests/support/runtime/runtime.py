@@ -44,6 +44,7 @@ from server.handlers.ConnectionHandler import ConnectionHandler
 from server.session.SessionHandler import SessionHandler
 from server.session.AuthenticationService import AuthenticationService
 from server.session.SessionState import SessionStatus
+from server.messaging.MessageBus import MessageBus
 from util.EntityExtractor import EntityExtractor
 from util.GenericUtil import GenericUtil
 
@@ -106,6 +107,8 @@ class QuitPersistenceFixture(RuntimeFixture, Fixture):
         self.handler = PlayerHandler.__new__(PlayerHandler)
         self.handler.command_audit = None
         self.handler.info_commands = info
+        self.handler.registry_service = self.registries
+        self.registries.area_registry = NS(get_or_none=lambda **kw: NS(id=self.room.area_id))
         self.handler.interp_api = self.api
         self.handler.character_service = self.service
         self.handler.character_registry = self.registry
@@ -121,6 +124,8 @@ class QuitPersistenceFixture(RuntimeFixture, Fixture):
         self.registries.character_registry = self.registry
         self.handler.entity_extractor = EntityExtractor(self.registries, fight, NS(current_session=lambda entity: None))
         self.handler.message_bus = Mock(text_to_message=lambda text: text, send_to_character=AsyncMock(), session_handler=self.sessions)
+        self.handler.message_bus.send_prompt = AsyncMock()
+        self.handler.message_bus.send_notifications = MessageBus.send_notifications.__get__(self.handler.message_bus)
 
     def add_companions(self, *, pet_name='', cost=0):
         prototype = MobileFactory.from_data(dict(id='pet', name='pet', size='medium', hitDice='{"number": 1, "type": 1, "bonus": 10}', armorClass='{"pierce": 0, "slash": 0, "bash": 0, "exotic": 0}'), {})

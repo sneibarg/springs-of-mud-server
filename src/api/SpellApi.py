@@ -1,4 +1,5 @@
 from __future__ import annotations
+from util.ScanUtil import ScanUtil
 from api.ItemApi import ItemApi
 
 from item.ItemFactory import ItemFactory
@@ -1456,57 +1457,18 @@ class SpellApi:
         return ctx.mark_performed()
 
     def scan(self, ctx: SpellContext, rules: dict):
-        """Scan local exits; intentionally follows this checkout's scan.c, including closed exits."""
-        arguments = str(ctx.target_name or "").lower().split()
-        word = arguments[0] if arguments else ""
-        directions = rules["directions"]
-        direction = next((i for i, name in enumerate(directions) if word in (name, name[0])), None) if word else None
-        if word and direction is None:
-            return self.send_message(ctx, "invalid")
-        room = ctx.room
-        if room is None:
+        """Share ROM24 scan behavior with the standalone scan command."""
+        if ctx.room is None:
             return False
-        registry = ctx.handler.registry_service.room_registry
-        def report(scan_room, depth, door):
-            for entity in self._room_entities(scan_room):
-                if entity is ctx.actor or not CharacterApi.can_see(ctx.actor, entity, ctx.room):
-                    continue
-                distance = rules["distances"][depth].format(direction=directions[door] if door is not None else "")
-                self.send(ctx, to_char=ctx.spell.message("to_char", "seen", victim=DisplayUtil.entity_name(entity, is_npc=CharacterApi.is_npc), distance=distance))
-        def adjacent(origin, door):
-            exit_obj = origin.get_exit(door)
-            if exit_obj is None:
-                return None
-            return (registry.get_or_none(id=exit_obj.to_room_id) if exit_obj.to_room_id
-                    else registry.get_or_none(vnum=str(exit_obj.to_room_vnum)))
-        key = "peer" if word else "around"
-        tokens = {**ctx.payload_tokens(), "direction": directions[direction] if word else ""}
-        self.send(ctx, to_char=ctx.spell.message("to_char", key, **tokens))
-        listeners = DisplayUtil.room_listeners(ctx.actor, room)
-        if listeners:
-            def render(observer):
-                actor = DisplayUtil.visible_tokens({"actor": ctx.actor}, observer, room)["actor"]
-                text = ctx.spell.message("to_room", key, **{**tokens, "actor": actor, "c": actor})
-                return text[:1].upper() + text[1:]
-
-            fallback = render(None)
-            notice = RecipientText(fallback, {str(listener.id): render(listener) for listener in listeners}, fallback)
-            if notice:
-                ctx.queue_payload({"to_room": notice, "targets": listeners})
-
-        if not word:
-            report(room, 0, None)
-            for door in range(len(directions)):
-                neighbor = adjacent(room, door)
-                if neighbor is not None:
-                    report(neighbor, 1, door)
-        else:
-            for depth in range(1, len(rules["distances"])):
-                neighbor = adjacent(room, direction)
-                if neighbor is not None:
-                    room = neighbor
-                    report(room, depth, direction)
-        return ctx.mark_performed()
+        payloads, performed = ScanUtil.scan(ctx.actor, ctx.room, ctx.target_name,
+                                           ctx.handler.registry_service.room_registry, rules,
+                                           ctx.spell.message)
+        for payload in payloads:
+            if "to_char" in payload:
+                self.send(ctx, to_char=payload["to_char"])
+            else:
+                ctx.queue_payload(payload)
+        return ctx.mark_performed() if performed else True
 
     def uncurse_item(self, ctx: SpellContext):
         return self._remove_curse_item(ctx, ctx.obj) if ctx.obj is not None else False

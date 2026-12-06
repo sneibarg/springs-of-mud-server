@@ -66,6 +66,20 @@ class MessageBus:
             self.logger.warning(f"Message would have been: {message.type.name} {message.data}")
         return False
 
+    async def send_notifications(self, notices: list[tuple[Character, str]], registry_service) -> None:
+        """Deliver a server notice batch, then refresh each recipient's prompt once."""
+        recipients = {}
+        for character, text in notices:
+            if text and await self.send_to_character(character.id, self.text_to_message(text)):
+                recipients[str(character.id)] = character
+        for character in recipients.values():
+            room = registry_service.room_registry.get_or_none(id=character.room_id)
+            if room is None:
+                continue
+            area = registry_service.area_registry.get_or_none(id=room.area_id)
+            if area is not None:
+                await self.send_prompt(character, area, room)
+
     async def send_to_room(self, message: Message, in_room: List[Character]) -> None:
         for character in in_room:
             await self.send_to_character(character.id, message)

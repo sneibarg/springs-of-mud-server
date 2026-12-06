@@ -24,6 +24,7 @@ from player.Character import Character
 from player.CharacterService import CharacterService
 from player.PlayerHandler import PlayerHandler
 from server.session.SessionHandler import SessionHandler
+from server.messaging.MessageBus import MessageBus
 from server.session.SessionState import SessionStatus
 from skill.Spell import Spell
 from util.EffectUtil import EffectUtil
@@ -91,16 +92,19 @@ class RetirementFixture(RuntimeFixture, Fixture):
         handler.room_registry = self.rooms
         handler.character_registry = NS(remove_playing=Mock(), set_playing=Mock(), all_characters=lambda: [])
         registries = NS(room_registry=self.rooms, character_registry=handler.character_registry)
+        registries.area_registry = NS(get_or_none=lambda **kw: None)
+        handler.registry_service = registries
         handler.entity_extractor = EntityExtractor(registries, Mock(), NS(current_session=lambda entity: None))
         handler.character_service = NS(save_character_async=save)
         sessions = SessionHandler()
         session = sessions.create_session('session')
         session.character, session.status = (self.actor, SessionStatus.PLAYING)
         handler.message_bus = NS(session_handler=sessions, send_to_character=AsyncMock(), text_to_message=lambda text: text)
+        handler.message_bus.send_notifications = MessageBus.send_notifications.__get__(handler.message_bus)
         return handler
 
     def updater(self, send):
-        return EntityUpdateHandler(NS(room_registry=self.rooms), self.enums, Mock(), NS(tick_effects=AsyncMock(), tick_status_effects=AsyncMock()), NS(send_to_character=send, text_to_message=lambda text: text), NS(current_session=lambda entity: None))
+        return EntityUpdateHandler(NS(room_registry=self.rooms, area_registry=NS(get_or_none=lambda **kw: None)), self.enums, Mock(), NS(tick_effects=AsyncMock(), tick_status_effects=AsyncMock()), NS(send_to_character=send, text_to_message=lambda text: text), NS(current_session=lambda entity: None))
 
     def item_updater(self, messages=None):
         effects = EffectHandler(self.enums)

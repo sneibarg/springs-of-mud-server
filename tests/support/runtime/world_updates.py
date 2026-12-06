@@ -63,6 +63,7 @@ class UpdateHandlerActivePlayersFixture(Fixture):
         message_bus.text_to_message.side_effect = lambda text: text
         message_bus.send_to_character = AsyncMock()
         message_bus.send_to_room = AsyncMock()
+        message_bus.send_prompt = AsyncMock()
         session_handler = Mock()
         session_handler.get_playing_sessions.return_value = [SimpleNamespace(character=character, metadata={}) for character in playing_characters]
         effect_handler = Mock()
@@ -80,7 +81,8 @@ class UpdateHandlerActivePlayersFixture(Fixture):
         effect_updates.PositionsEnum = Positions
         effect_updates.AffectedBits = AffectedBy
         effect_updates.rng = handler.entity_update_handler.rng
-        registry_service.room_registry.get_or_none.return_value = SimpleNamespace(heal_rate=100, mana_rate=100)
+        registry_service.room_registry.get_or_none.return_value = SimpleNamespace(
+            heal_rate=100, mana_rate=100, area_id='area')
         return (handler, registry_service, message_bus)
 
     @staticmethod

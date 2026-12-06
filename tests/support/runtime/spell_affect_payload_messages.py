@@ -28,6 +28,7 @@ def _module(name: str, **attrs):
 
 from item.ItemFactory import ItemFactory
 from util.DisplayUtil import RecipientText
+from util.InterpUtil import InterpUtil
 
 
 class _CharacterApi:
@@ -64,7 +65,12 @@ class _LoggerFactory:
 def _load_spell_api():
     module_name = '_test_spell_api_module'
     replacements = {'api': _module('api'), 'api.GameApi': _module('api.GameApi', GameApi=SimpleNamespace()), 'api.CharacterApi': _module('api.CharacterApi', CharacterApi=_CharacterApi), 'api.InterpApi': _module('api.InterpApi', InterpApi=object), 'item.EffectHandler': _module('item.EffectHandler', EffectHandler=object), 'item.Item': _module('item.Item', Item=_Item), 'item.Effect': _module('item.Effect', Effect=object), 'util': _module('util'), 'util.ElementalExposure': _module('util.ElementalExposure', ElementalExposure=object), 'util.DisplayUtil': _module('util.DisplayUtil', RecipientText=RecipientText, DisplayUtil=SimpleNamespace(has_player_controller=lambda entity: not _CharacterApi.is_npc(entity), combat_act=lambda *_args, **_kwargs: [], display_effect_message=lambda message: str(message or '').strip(), entity_name=lambda entity, is_npc: str(getattr(entity, 'name', 'someone') or 'someone'), visible_tokens=lambda entities, observer, room: {key: str(getattr(entity, 'name', 'someone')) if observer is not None and _CharacterApi.can_see(observer, entity, room) else 'someone' for key, entity in entities.items()}, room_text=lambda text, render, room: text, room_listeners=lambda actor, room: [listener for listener in room.player_targets(actor) if _CharacterApi.position_value(listener) >= _CharacterApi.pos_value('POS_RESTING')])), 'util.GenericUtil': _module('util.GenericUtil', GenericUtil=SimpleNamespace(camel_to_snake_case=lambda dictionary: _camel_to_snake_case(dictionary), to_int=lambda value, default=0: int(value or default), trunc_div=lambda a, b: abs(a) // abs(b) * (-1 if (a < 0) != (b < 0) else 1))), 'util.FightUtil': _module('util.FightUtil', FightUtil=SimpleNamespace(spell_handler_name=lambda name: f"spell.{name.replace(' ', '_')}")), 'util.EffectUtil': _module('util.EffectUtil', EffectUtil=SimpleNamespace(handler=lambda: Mock())), 'util.ItemUtil': _module('util.ItemUtil', ItemUtil=SimpleNamespace()), 'util.PlayerUtil': _module('util.PlayerUtil', PlayerUtil=SimpleNamespace()), 'server.LoggerFactory': _module('server.LoggerFactory', LoggerFactory=_LoggerFactory), 'skill.SpellContext': _module('skill.SpellContext', SpellContext=object), 'skill.SpellSpeech': _module('skill.SpellSpeech', SpellSpeech=SimpleNamespace(utterance=lambda *_args, **_kwargs: '')), 'skill.Ability': _module('skill.Ability', Ability=SimpleNamespace(check_improve=Mock()))}
+    scan_spec = importlib.util.spec_from_file_location('util.ScanUtil', SRC / 'util' / 'ScanUtil.py')
+    scan_module = importlib.util.module_from_spec(scan_spec)
+    replacements['util.ScanUtil'] = scan_module
+    replacements['util.InterpUtil'] = _module('util.InterpUtil', InterpUtil=InterpUtil)
     with module_replacements(replacements):
+        scan_spec.loader.exec_module(scan_module)
         spec = importlib.util.spec_from_file_location(module_name, SRC / 'api' / 'SpellApi.py')
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None

@@ -9928,5 +9928,57 @@
         "predicate": "lambda v: not InterpUtil.argument_text(v) and not WizApi.current_prefix(v)"
       }
     ]
+  },
+  {
+    "_id": {
+      "$oid": "e192500ed55942efb08f3441"
+    },
+    "name": "scan",
+    "shortcuts": "sca",
+    "role": "player",
+    "enabled": true,
+    "position": "POS_RESTING",
+    "level": 0,
+    "log": "LOG_NORMAL",
+    "pipeline": false,
+    "maxArguments": 1,
+    "usage": "scan [north|east|south|west|up|down]",
+    "lambdas": [
+      "lambda ctx: ctx.player_handler().do_scan(ctx.character, ctx)"
+    ],
+    "guards": [],
+    "rules": {
+      "directions": [
+        "north",
+        "east",
+        "south",
+        "west",
+        "up",
+        "down"
+      ],
+      "distances": [
+        "right here.",
+        "nearby to the {direction}.",
+        "not far {direction}.",
+        "off in the distance {direction}."
+      ]
+    },
+    "payload": {
+      "toChar": {
+        "invalid": "Which way do you want to scan?\r\n",
+        "around": "Looking around you see:\r\n",
+        "peer": "You peer intently {direction}.\r\n",
+        "seen": "{victim}, {distance}\r\n",
+        "commandPositionDead": "Lie still; you are DEAD.",
+        "commandPositionHurt": "You are hurt far too bad for that.",
+        "commandPositionStunned": "You are too stunned to do that.",
+        "commandPositionSleeping": "In your dreams, or what?"
+      },
+      "toRoom": {
+        "around": "{actor} looks all around.\r\n",
+        "peer": "{actor} peers intently {direction}.\r\n"
+      },
+      "toVictim": {}
+    }
   }
 ]

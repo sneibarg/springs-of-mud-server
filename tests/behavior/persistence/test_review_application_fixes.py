@@ -39,6 +39,29 @@ from tests.support.runtime.runtime import (
 
 
 class QuitPersistenceTests(QuitPersistenceFixture, unittest.IsolatedAsyncioTestCase):
+    async def test_departure_notice_is_followed_by_one_observer_prompt(self):
+        _, follower = self.add_companions()
+        self.service.save_character_async = AsyncMock(return_value=True)
+        events = []
+
+        async def send(recipient, text):
+            if recipient == follower.id:
+                events.append(text)
+            return True
+
+        async def prompt(character, area, room):
+            self.assertIs(character, follower)
+            self.assertIs(room, self.room)
+            events.append('prompt')
+
+        self.handler.message_bus.send_to_character.side_effect = send
+        self.handler.message_bus.send_prompt.side_effect = prompt
+        await self.handler.do_quit(self.actor, self.context('quit'))
+        self.assertEqual(2, len(events))
+        self.assertIn('has left the game.', events[0])
+        self.assertEqual('prompt', events[1])
+        self.handler.message_bus.send_prompt.assert_awaited_once()
+
     async def test_quit_persists_final_currency_and_notes_before_disconnect(self):
         self.actor.gold = 314
         self.actor.mark_note_read(0, 123)
