@@ -12,3 +12,8 @@ The modify command is a dry run unless `--write` is supplied. The modify skill l
 The default collections directory is resolved relative to the scripts, independently of the working directory. When running elsewhere, invoke the script by its full path; use `--collections-dir` before the subcommand to target another snapshot directory.
 
 Read a whole collection only when `$collection-query` cannot answer the question or when exact edit context is required. After editing a collection, use the skill again to verify the changed document.
+
+For a repeatable comparison of room snapshots with the ROM24 area files, see
+the [room snapshot audit](../reports/rom24-room-snapshot-audit.md) and
+`tools/audit_rom_rooms.py`. The audit is read-only by default and reports
+field-level differences and a reviewable correction plan.

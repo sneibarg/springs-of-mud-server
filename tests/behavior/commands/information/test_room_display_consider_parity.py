@@ -3,6 +3,8 @@ from types import SimpleNamespace as NS
 from unittest.mock import Mock
 
 from tests.support.runtime.movement import MovementFixture
+from tests.support.collections import load_collections
+from tests.support.paths import COLLECTIONS_ROOT
 from api.CharacterApi import CharacterApi
 from combat.CombatHandler import FightHandler
 from interp.commands.Info import Info
@@ -27,6 +29,22 @@ class RoomDisplayConsiderTests(MovementFixture, unittest.TestCase):
         context = self.ctx('consider', selector)
         context.handler_service = NS(get_handler=lambda name: NS(fight_handler=self.combat))
         return self.info.do_consider(self.actor, context)
+
+    def test_temple_description_preserves_rom_paragraph_indentation(self):
+        rooms = load_collections(COLLECTIONS_ROOT, ['rooms'])['rooms'].documents
+        temple = next(room for room in rooms if str(room['vnum']) == '3001')
+        self.room.name = temple['name']
+        self.room.description = temple['description']
+        lines = self.room.format_room_description().splitlines()
+        # midgaard.are room #3001 indents both later paragraphs by three spaces.
+        self.assertEqual(
+            '   Large steps lead down through the grand temple gate, descending the huge',
+            lines[5],
+        )
+        self.assertEqual(
+            '   Equally large steps lead UP through a small door into the ENTRANCE to MUD',
+            lines[7].rstrip(),
+        )
 
     def test_room_markers_use_act_and_ignore_afk_and_other_comm_bits(self):
         bits = self.enums.get('playerActBits')
