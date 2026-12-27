@@ -53,6 +53,23 @@ class CollectionSkillCliTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(original, self.path.read_bytes())
 
+    def test_add_document_and_verify_through_script_entry_points(self):
+        options = ("--collections-dir", str(self.directory))
+        document = {"id": "kick", "name": "kick", "slot": 1}
+        arguments = (*options, "add-document", "skills", "--value", json.dumps(document))
+
+        original = self.path.read_bytes()
+        preview = self.run_tool("collection-modify", *arguments)
+        self.assertEqual(0, preview.returncode, preview.stderr)
+        self.assertIn("Dry run only", preview.stdout)
+        self.assertEqual(original, self.path.read_bytes())
+
+        write = self.run_tool("collection-modify", *arguments, "--write")
+        self.assertEqual(0, write.returncode, write.stderr)
+        query = self.run_tool("collection-query", *options, "get", "skills", "kick", "--json")
+        self.assertEqual(0, query.returncode, query.stderr)
+        self.assertEqual(document, json.loads(query.stdout))
+
     def test_query_helpers_have_one_module_identity_across_both_tools(self):
         modify = load_skill_tool("collection-modify")
         query = load_skill_tool("collection-query")

@@ -68,13 +68,14 @@ class TestCollectionModify(unittest.TestCase):
 
     def test_add_document_dry_run_shows_document_without_writing(self):
         before = self.path.read_bytes()
-        output = self._run("add-document", "skills", "--value", '{"id":"new", "name":"kick"}')
+        document = {**self.documents[0], "_id": {"$oid": "skill-3"}, "name": "kick"}
+        output = self._run("add-document", "skills", "--value", json.dumps(document))
         self.assertIn('"name": "kick"', output)
         self.assertIn("Dry run only", output)
         self.assertEqual(before, self.path.read_bytes())
 
     def test_add_document_from_file_preserves_existing_documents(self):
-        document = {"_id": {"$oid": "skill-3"}, "name": "axe", "payload": {"toChar": {"success": "Café"}}}
+        document = {**self.documents[0], "_id": {"$oid": "skill-3"}, "payload": {"toChar": {"success": "Café"}}}
         source = self.collections_dir / "new-document.json"
         source.write_text(json.dumps(document), encoding="utf-8-sig")
         self._run("add-document", "skills", "--value-file", str(source), "--write")
@@ -82,7 +83,7 @@ class TestCollectionModify(unittest.TestCase):
 
     def test_add_document_rejects_duplicates_and_invalid_values_without_writing(self):
         for value in [[], {}, "text", {"name": "kick"}, {"id": True},
-                      {"_id": {"$oid": "skill-1"}}, {"id": "new", "_id": {"$oid": "skill-2"}}]:
+                      self.documents[0], {**self.documents[1], "name": "kick"}]:
             with self.subTest(value=value):
                 before = self.path.read_bytes()
                 with self.assertRaises(SystemExit):
@@ -90,15 +91,48 @@ class TestCollectionModify(unittest.TestCase):
                 self.assertEqual(before, self.path.read_bytes())
 
     def test_add_document_custom_identifier(self):
+        self._write([{"name": "axe"}])
         self._run("add-document", "skills", "--value", '{"name":"kick"}', "--lookup-field", "name", "--write")
         with self.assertRaises(SystemExit):
             self._run("add-document", "skills", "--value", '{"name":"kick"}', "--lookup-field", "name", "--write")
-        self.assertEqual(3, len(self._read()))
+        self.assertEqual(2, len(self._read()))
 
-    def test_add_document_to_empty_collection(self):
+    def test_add_document_to_empty_collection_requires_an_example(self):
         self._write([])
-        self._run("add-document", "skills", "--value", '{"vnum":0}', "--write")
+        args = ("add-document", "skills", "--value", '{"vnum":0}', "--write")
+        with self.assertRaisesRegex(SystemExit, "--example-file"):
+            self._run(*args)
+        self.assertEqual([], self._read())
+        example = self.collections_dir / "example.json"
+        example.write_text('{"vnum":1}', encoding="utf-8")
+        self._run(*args, "--example-file", str(example))
         self.assertEqual([{"vnum": 0}], self._read())
+
+    def test_add_document_checks_each_existing_field_and_preserves_the_file_on_failure(self):
+        self._write([{"id": "axe", "slot": 0, "guards": [{"enabled": True}]}, {"id": "bash", "slot": 0}])
+        before = self.path.read_bytes()
+        for document, error in [
+            ({"id": "kick"}, "Missing document fields: slot"),
+            ({"id": "kick", "slot": 0, "gaurds": []}, "Unknown document field 'gaurds'"),
+            ({"id": "kick", "slot": "0"}, "has type str; expected int"),
+            ({"id": "kick", "slot": 0, "guards": [{"enabled": 1}]}, r"guards\[0\]\.enabled.*expected bool"),
+        ]:
+            with self.subTest(document=document), self.assertRaisesRegex(SystemExit, error):
+                self._run("add-document", "skills", "--value", json.dumps(document), "--write")
+            self.assertEqual(before, self.path.read_bytes())
+
+    def test_add_document_accepts_optional_fields_and_observed_type_variants(self):
+        self._write([{"id": "axe", "slot": None}, {"id": "bash", "slot": 0, "guards": []}])
+        self._run("add-document", "skills", "--value", '{"id":"kick","slot":0}', "--write")
+        self._run("add-document", "skills", "--value", '{"id":"trip","slot":null,"guards":[]}', "--write")
+        self.assertEqual({"id": "trip", "slot": None, "guards": []}, self._read()[-1])
+
+    def test_add_document_does_not_convert_a_single_object_snapshot_to_an_array(self):
+        self._write(self.documents[0])
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "must be a JSON array of objects"):
+            self._run("add-document", "skills", "--value", '{"id":"kick"}', "--write")
+        self.assertEqual(before, self.path.read_bytes())
 
     def test_add_document_rejects_malformed_json_and_missing_file(self):
         for source in [("--value", "{"), ("--value-file", str(self.collections_dir / "missing.json"))]:

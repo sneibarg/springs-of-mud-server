@@ -1,6 +1,6 @@
 ---
 name: collection-modify
-description: Use the repository's skill-owned collection modify CLI to safely rewrite resources/collections/SOMDB.*.json with validation and dry-run output. Use when Codex needs to edit collection documents, set existing fields, explicitly add new nested object sections or keys, rename existing subsections, or verify collection changes without hand-editing large JSON files.
+description: Use the repository's skill-owned collection modify CLI to safely rewrite resources/collections/SOMDB.*.json with validation and dry-run output. Use when Codex needs to add or edit collection documents, set fields, add or rename nested sections, or verify collection changes.
 ---
 
 # Collection Modify
@@ -19,6 +19,18 @@ Before editing, use `$collection-query` to identify the target collection, docum
 4. Query the document again with `$collection-query` to verify the changed value.
 
 ## Commands
+
+Add a new document to an existing collection:
+
+1. Run `collection-query fields <collection>` and inspect a representative document with `collection-query get <collection> <key> --json`. For collections with several document variants, inspect an example of the variant you are adding.
+2. Prepare one JSON object with a new identifier. Use `--lookup-field` for another field that must be unique.
+3. Run the command below to validate and preview the document. Repeat with `--write` after reviewing the preview, then verify the new document with `collection-query get`.
+
+```powershell
+python .codex/skills/collection-modify/scripts/collection_modify.py add-document skills --value-file new-skill.json
+```
+
+Use `--value` to supply inline JSON instead of a file. The command requires fields present in every existing document, checks field names and observed JSON types, and accepts additional keys inside nested objects such as payload maps. For an empty collection, pass `--example-file` with a reference JSON document prepared from the collection's content contract.
 
 Set an existing field:
 

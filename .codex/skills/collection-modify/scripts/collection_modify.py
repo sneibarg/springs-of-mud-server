@@ -300,15 +300,52 @@ def command_add_section(args: argparse.Namespace) -> int:
     return 0
 
 
+def validate_document_shape(value: Any, examples: Sequence[Any], path: str = "$") -> None:
+    actual_type = type_name(value)
+    expected_types = {type_name(example) for example in examples}
+    if expected_types and actual_type not in expected_types:
+        expected = ", ".join(sorted(expected_types))
+        raise ValueError(f"Field {path!r} has type {actual_type}; expected {expected}.")
+
+    if isinstance(value, dict):
+        objects = [example for example in examples if isinstance(example, dict)]
+        if path == "$":
+            required = set.intersection(*(set(example) for example in objects))
+            if missing := sorted(required - value.keys()):
+                raise ValueError(f"Missing document fields: {', '.join(missing)}.")
+        for key, child in value.items():
+            observed = [example[key] for example in objects if key in example]
+            if not observed and path == "$":
+                raise ValueError(f"Unknown document field {key!r}.")
+            if observed:
+                validate_document_shape(child, observed, f"{path}.{key}")
+    elif isinstance(value, list):
+        items = [item for example in examples if isinstance(example, list) for item in example]
+        for index, item in enumerate(value):
+            validate_document_shape(item, items, f"{path}[{index}]")
+
+
 def command_add_document(args: argparse.Namespace) -> int:
     collections = load_collections(args.collections_dir, [args.collection])
     collection = next(iter(collections.values()))
-    if args.value_file is not None:
-        value = json.loads(args.value_file.read_text(encoding="utf-8-sig"))
-    else:
-        value = json.loads(args.value)
+    if not collection.is_array or any(not isinstance(document, dict) for document in collection.documents):
+        raise ValueError(f"Collection {collection.name!r} must be a JSON array of objects to add a document.")
+
+    value = json.loads(args.value_file.read_text(encoding="utf-8-sig") if args.value_file else args.value)
     if not isinstance(value, dict) or not value:
         raise ValueError("add-document value must be a non-empty JSON object.")
+
+    examples = collection.documents
+    if not examples:
+        if args.example_file is None:
+            raise ValueError(f"Collection {collection.name!r} is empty; provide a reference document with --example-file.")
+        example = json.loads(args.example_file.read_text(encoding="utf-8-sig"))
+        if not isinstance(example, dict) or not example:
+            raise ValueError("--example-file must contain a non-empty JSON object.")
+        examples = [example]
+    elif args.example_file is not None:
+        raise ValueError("--example-file is only used for empty collections.")
+    validate_document_shape(value, examples)
 
     # Names and handler IDs may be shared (for example, by mobiles and skills).
     fields = list(dict.fromkeys(["_id", "id", "vnum", *(args.lookup_field or [])]))
@@ -383,6 +420,7 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--value", help="Complete new document as a JSON object.")
     source.add_argument("--value-file", type=Path, help="UTF-8 JSON file containing the complete new document.")
     document_parser.add_argument("--lookup-field", action="append", help="Additional unique identifier path to check. Repeat for multiple fields.")
+    document_parser.add_argument("--example-file", type=Path, help="Reference JSON document for an empty collection.")
     document_parser.add_argument("--write", action="store_true", help="Rewrite the collection file. Defaults to dry run.")
     document_parser.set_defaults(func=command_add_document)
 

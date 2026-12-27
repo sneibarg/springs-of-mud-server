@@ -36,6 +36,7 @@ class Collection:
     name: str
     path: Path
     documents: list[Any]
+    is_array: bool = True
 
 
 def default_collections_dir() -> Path:
@@ -63,8 +64,9 @@ def normalize_collection_name(name: str) -> str:
 def load_collection(path: Path) -> Collection:
     with path.open("r", encoding="utf-8") as handle:
         payload = json.load(handle)
-    documents = payload if isinstance(payload, list) else [payload]
-    return Collection(collection_name(path), path, documents)
+    is_array = isinstance(payload, list)
+    documents = payload if is_array else [payload]
+    return Collection(collection_name(path), path, documents, is_array)
 
 
 def load_collections(collections_dir: Path, selected: Sequence[str] | None = None) -> dict[str, Collection]:
